@@ -307,14 +307,15 @@ local function CreateMainFrame()
             -- Only show bets the user participated in or created
             for betId, bet in pairs(FuldStonksDB.betHistory) do
                 local userParticipated = false
+                local myBaseName = GetPlayerBaseName(playerFullName)
                 
                 -- Check if user created the bet
-                if bet.createdBy == playerFullName then
+                if bet.createdBy == playerFullName or GetPlayerBaseName(bet.createdBy) == myBaseName then
                     userParticipated = true
                 else
                     -- Check if user was a participant
-                    for playerName, _ in pairs(bet.participants or {}) do
-                        if playerName == playerFullName then
+                    for participantName, _ in pairs(bet.participants or {}) do
+                        if participantName == playerFullName or GetPlayerBaseName(participantName) == myBaseName then
                             userParticipated = true
                             break
                         end
@@ -1383,7 +1384,7 @@ function FuldStonks:ShowBetInspectDialog(betId)
         -- Cancel bet button (shown only if bet creator)
         dialog.cancelBetButton = CreateFrame("Button", nil, dialog, "UIPanelButtonTemplate")
         dialog.cancelBetButton:SetSize(100, 25)
-        dialog.cancelBetButton:SetPoint("BOTTOM", dialog, "BOTTOM", -55, 15)
+        dialog.cancelBetButton:SetPoint("BOTTOMRIGHT", dialog, "BOTTOMRIGHT", -122, 12)
         dialog.cancelBetButton:SetText("Cancel Bet")
         dialog.cancelBetButton:SetScript("OnClick", function()
             if dialog.currentBetId then
@@ -1391,22 +1392,32 @@ function FuldStonks:ShowBetInspectDialog(betId)
             end
         end)
 
-        -- Creator moderation tools
-        dialog.modLabel = dialog:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        dialog.modLabel:SetPoint("BOTTOMLEFT", dialog, "BOTTOMLEFT", 16, 44)
-        dialog.modLabel:SetText("Owner tools:")
+        -- Attached side window for owner moderation tools (left side)
+        local ownerDialog = CreateFrame("Frame", "FuldStonksInspectOwnerDialog", UIParent, "BasicFrameTemplateWithInset")
+        ownerDialog:SetSize(340, 220)
+        ownerDialog:SetPoint("TOPRIGHT", dialog, "TOPLEFT", -8, 0)
+        ownerDialog:SetFrameStrata("DIALOG")
+        ownerDialog:Hide()
+
+        ownerDialog.title = ownerDialog:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        ownerDialog.title:SetPoint("TOP", ownerDialog.TitleBg, "TOP", 0, -3)
+        ownerDialog.title:SetText("Owner Tools")
+
+        dialog.modLabel = ownerDialog:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        dialog.modLabel:SetPoint("TOPLEFT", ownerDialog, "TOPLEFT", 16, -40)
+        dialog.modLabel:SetText("Player name:")
         dialog.modLabel:SetTextColor(0.85, 0.85, 0.85)
 
-        dialog.modTargetInput = CreateFrame("EditBox", nil, dialog, "InputBoxTemplate")
-        dialog.modTargetInput:SetSize(160, 20)
-        dialog.modTargetInput:SetPoint("LEFT", dialog.modLabel, "RIGHT", 8, 0)
+        dialog.modTargetInput = CreateFrame("EditBox", nil, ownerDialog, "InputBoxTemplate")
+        dialog.modTargetInput:SetSize(190, 20)
+        dialog.modTargetInput:SetPoint("TOPLEFT", dialog.modLabel, "BOTTOMLEFT", 0, -8)
         dialog.modTargetInput:SetAutoFocus(false)
         dialog.modTargetInput:SetMaxLetters(32)
 
-        dialog.removeBetButton = CreateFrame("Button", nil, dialog, "UIPanelButtonTemplate")
-        dialog.removeBetButton:SetSize(105, 22)
-        dialog.removeBetButton:SetPoint("LEFT", dialog.modTargetInput, "RIGHT", 8, 0)
-        dialog.removeBetButton:SetText("Remove Bet")
+        dialog.removeBetButton = CreateFrame("Button", nil, ownerDialog, "UIPanelButtonTemplate")
+        dialog.removeBetButton:SetSize(140, 24)
+        dialog.removeBetButton:SetPoint("TOPLEFT", dialog.modTargetInput, "BOTTOMLEFT", 0, -14)
+        dialog.removeBetButton:SetText("Remove Confirmed Bet")
         dialog.removeBetButton:SetScript("OnClick", function()
             if dialog.currentBetId then
                 FuldStonks:CancelUserBet(dialog.currentBetId, dialog.modTargetInput:GetText(), false)
@@ -1414,21 +1425,32 @@ function FuldStonks:ShowBetInspectDialog(betId)
             end
         end)
 
-        dialog.removePendingButton = CreateFrame("Button", nil, dialog, "UIPanelButtonTemplate")
-        dialog.removePendingButton:SetSize(120, 22)
-        dialog.removePendingButton:SetPoint("LEFT", dialog.removeBetButton, "RIGHT", 6, 0)
-        dialog.removePendingButton:SetText("Remove Pending")
+        dialog.removePendingButton = CreateFrame("Button", nil, ownerDialog, "UIPanelButtonTemplate")
+        dialog.removePendingButton:SetSize(140, 24)
+        dialog.removePendingButton:SetPoint("TOPLEFT", dialog.removeBetButton, "BOTTOMLEFT", 0, -8)
+        dialog.removePendingButton:SetText("Remove Pending Bet")
         dialog.removePendingButton:SetScript("OnClick", function()
             if dialog.currentBetId then
                 FuldStonks:CancelUserBet(dialog.currentBetId, dialog.modTargetInput:GetText(), true)
                 dialog.modTargetInput:SetText("")
             end
         end)
+
+        ownerDialog.helpText = ownerDialog:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        ownerDialog.helpText:SetPoint("BOTTOMLEFT", ownerDialog, "BOTTOMLEFT", 16, 16)
+        ownerDialog.helpText:SetWidth(300)
+        ownerDialog.helpText:SetJustifyH("LEFT")
+        ownerDialog.helpText:SetTextColor(0.75, 0.75, 0.75)
+        ownerDialog.helpText:SetText("Use name or name-realm.")
+
+        ownerDialog.CloseButton:SetScript("OnClick", function()
+            ownerDialog:Hide()
+        end)
         
         -- Close button
         dialog.closeButton = CreateFrame("Button", nil, dialog, "UIPanelButtonTemplate")
         dialog.closeButton:SetSize(100, 25)
-        dialog.closeButton:SetPoint("BOTTOM", dialog, "BOTTOM", 55, 15)
+        dialog.closeButton:SetPoint("BOTTOMRIGHT", dialog, "BOTTOMRIGHT", -12, 12)
         dialog.closeButton:SetText("Close")
         dialog.closeButton:SetScript("OnClick", function()
             dialog:Hide()
@@ -1484,8 +1506,12 @@ function FuldStonks:ShowBetInspectDialog(betId)
             if FuldStonks.inspectPendingDialog then
                 FuldStonks.inspectPendingDialog:Hide()
             end
+            if FuldStonks.inspectOwnerDialog then
+                FuldStonks.inspectOwnerDialog:Hide()
+            end
         end)
 
+        self.inspectOwnerDialog = ownerDialog
         self.inspectPendingDialog = pendingDialog
         
         self.inspectDialog = dialog
@@ -1507,6 +1533,9 @@ function FuldStonks:ShowBetInspectDialog(betId)
     self.inspectDialog.modTargetInput:SetShown(isCreator)
     self.inspectDialog.removeBetButton:SetShown(isCreator)
     self.inspectDialog.removePendingButton:SetShown(isCreator)
+    if self.inspectOwnerDialog then
+        self.inspectOwnerDialog:SetShown(isCreator)
+    end
     
     -- Group participants by option
     local optionGroups = {}
@@ -1794,6 +1823,7 @@ local MSG_SYNC_REQUEST = "SYNCREQ"  -- Request full state sync on demand
 local MSG_BET_PENDING = "BETPND"    -- Pending bet notification (sent to bet creator immediately)
 local MSG_BET_PENDING_CANCEL = "BETPNDCNL"  -- Pending bet cancellation (sent to bet creator immediately)
 local MSG_BET_PENDING_REJECT = "BETPNDRJ"  -- Pending bet rejected by bet creator
+local MSG_BET_CONFIRMED = "BETCNF"  -- Confirmed bet update for immediate UI refresh
 
 -- Determine the best channel to send messages
 local function GetBroadcastChannel()
@@ -1908,6 +1938,24 @@ local function DeserializeParticipant(participantString)
     }
 end
 
+-- Refresh inspect dialogs if currently open
+local function RefreshOpenInspectDialog()
+    if not FuldStonks.inspectDialog or not FuldStonks.inspectDialog:IsShown() then
+        return
+    end
+
+    local currentBetId = FuldStonks.inspectDialog.currentBetId
+    if not currentBetId then
+        return
+    end
+
+    if FuldStonksDB.activeBets[currentBetId] or FuldStonksDB.betHistory[currentBetId] then
+        FuldStonks:ShowBetInspectDialog(currentBetId)
+    else
+        FuldStonks.inspectDialog:Hide()
+    end
+end
+
 -- Create a snapshot of current addon state
 function FuldStonks:CreateStateSnapshot()
     local snapshot = {
@@ -1944,34 +1992,51 @@ end
 -- Broadcast full state sync
 function FuldStonks:BroadcastStateSync()
     local snapshot = self:CreateStateSnapshot()
-    
-    -- Send bet data in chunks (WoW has 255 char limit per message)
-    -- Format: STATESYNC|HEADER|version|nonce|betCount|participantCount
-    local header = SerializeMessage(MSG_STATE_SYNC, SYNC_TYPE_HEADER, snapshot.version, snapshot.nonce, #snapshot.bets, #snapshot.participants)
-    
+
+    -- Build a sendable payload first so header counts match what is actually sent.
+    -- Otherwise receivers can wait forever for chunks that were skipped.
+    local sendableBets = {}
+    local sendableBetIds = {}
+    for _, betData in ipairs(snapshot.bets) do
+        local preview = SerializeMessage(MSG_STATE_SYNC, SYNC_TYPE_BET, snapshot.nonce, 1, betData.id, betData.data)
+        if #preview <= 255 then
+            table.insert(sendableBets, betData)
+            sendableBetIds[betData.id] = true
+        else
+            DebugPrint("Bet message too long (" .. #preview .. " chars), skipping: " .. betData.id)
+        end
+    end
+
+    local sendableParticipants = {}
+    for _, participantData in ipairs(snapshot.participants) do
+        if sendableBetIds[participantData.betId] then
+            local preview = SerializeMessage(MSG_STATE_SYNC, SYNC_TYPE_PARTICIPANT, snapshot.nonce, 1, participantData.betId, participantData.data)
+            if #preview <= 255 then
+                table.insert(sendableParticipants, participantData)
+            else
+                DebugPrint("Participant message too long, skipping betId: " .. participantData.betId)
+            end
+        end
+    end
+
+    -- Send header with the exact chunk counts we will send.
+    local header = SerializeMessage(MSG_STATE_SYNC, SYNC_TYPE_HEADER, snapshot.version, snapshot.nonce, #sendableBets, #sendableParticipants)
+    local channel = GetBroadcastChannel()
     if #header <= 255 then
-        C_ChatInfo.SendAddonMessage(MESSAGE_PREFIX, header, GetBroadcastChannel())
-        DebugPrint("Sent state sync header: v" .. snapshot.version .. " nonce:" .. snapshot.nonce .. " bets:" .. #snapshot.bets .. " participants:" .. #snapshot.participants)
+        C_ChatInfo.SendAddonMessage(MESSAGE_PREFIX, header, channel)
+        DebugPrint("Sent state sync header: v" .. snapshot.version .. " nonce:" .. snapshot.nonce .. " bets:" .. #sendableBets .. " participants:" .. #sendableParticipants)
     end
-    
+
     -- Send each bet
-    for i, betData in ipairs(snapshot.bets) do
+    for i, betData in ipairs(sendableBets) do
         local betMsg = SerializeMessage(MSG_STATE_SYNC, SYNC_TYPE_BET, snapshot.nonce, i, betData.id, betData.data)
-        if #betMsg <= 255 then
-            C_ChatInfo.SendAddonMessage(MESSAGE_PREFIX, betMsg, GetBroadcastChannel())
-        else
-            DebugPrint("Bet message too long (" .. #betMsg .. " chars), skipping: " .. betData.id)
-        end
+        C_ChatInfo.SendAddonMessage(MESSAGE_PREFIX, betMsg, channel)
     end
-    
+
     -- Send participant data
-    for i, participantData in ipairs(snapshot.participants) do
+    for i, participantData in ipairs(sendableParticipants) do
         local partMsg = SerializeMessage(MSG_STATE_SYNC, SYNC_TYPE_PARTICIPANT, snapshot.nonce, i, participantData.betId, participantData.data)
-        if #partMsg <= 255 then
-            C_ChatInfo.SendAddonMessage(MESSAGE_PREFIX, partMsg, GetBroadcastChannel())
-        else
-            DebugPrint("Participant message too long, skipping")
-        end
+        C_ChatInfo.SendAddonMessage(MESSAGE_PREFIX, partMsg, channel)
     end
     
     self.lastBroadcast = GetTime()
@@ -2118,6 +2183,17 @@ function FuldStonks:MergeState(receivedBets, receivedParticipants, senderVersion
             end
         end
     end
+
+    -- If our own pending bet is now confirmed via sync, clear local pending state.
+    local myPending = self.pendingBets[playerFullName]
+    if myPending then
+        local pendingBet = FuldStonksDB.activeBets[myPending.betId]
+        if pendingBet and pendingBet.participants and pendingBet.participants[playerFullName] then
+            self.pendingBets[playerFullName] = nil
+            changesMade = true
+            DebugPrint("Cleared local pending bet after sync confirmation: " .. myPending.betId)
+        end
+    end
     
     if conflicts > 0 then
         DebugPrint("Resolved " .. conflicts .. " conflicts during merge")
@@ -2126,6 +2202,9 @@ function FuldStonks:MergeState(receivedBets, receivedParticipants, senderVersion
     -- Update UI if changes were made
     if changesMade and self.frame and self.frame:IsShown() then
         self.frame:UpdateBetList()
+    end
+    if changesMade then
+        RefreshOpenInspectDialog()
     end
     
     return changesMade
@@ -2218,6 +2297,11 @@ local function OnAddonMessageReceived(prefix, message, channel, sender)
             }
             
             DebugPrint("State sync started from " .. sender .. ": v" .. version .. " nonce:" .. nonce .. " expecting " .. betCount .. " bets, " .. participantCount .. " participants")
+
+            -- Handle empty snapshots immediately (no BET/PARTICIPANT chunks will follow).
+            if betCount == 0 and participantCount == 0 then
+                FuldStonks:CheckAndApplyStateUpdate(sender, nonce)
+            end
             
         elseif syncType == SYNC_TYPE_BET then
             -- Bet data: nonce, index, betId, serializedBet
@@ -2278,7 +2362,7 @@ local function OnAddonMessageReceived(prefix, message, channel, sender)
             local existingConfirmed = bet.participants[sender]
             if existingConfirmed and existingConfirmed.option ~= option then
                 DebugPrint("Rejected pending bet from " .. sender .. " due to opposite-side confirmed vote")
-                FuldStonks:BroadcastMessage(MSG_BET_PENDING_REJECT, betId)
+                FuldStonks:BroadcastMessage(MSG_BET_PENDING_REJECT, betId, sender)
                 return
             end
 
@@ -2296,6 +2380,7 @@ local function OnAddonMessageReceived(prefix, message, channel, sender)
             print("  " .. COLOR_YELLOW .. "Accept their trade to confirm the bet" .. COLOR_RESET)
             
             DebugPrint("Stored pending bet for " .. sender)
+            RefreshOpenInspectDialog()
         else
             DebugPrint("Bet not found or I'm not the creator, ignoring pending bet notification")
         end
@@ -2312,15 +2397,66 @@ local function OnAddonMessageReceived(prefix, message, channel, sender)
             print(COLOR_YELLOW .. "FuldStonks" .. COLOR_RESET .. " " .. baseName .. " cancelled their pending bet")
             FuldStonks.pendingBets[sender] = nil
             DebugPrint("Removed pending bet for " .. sender)
+            RefreshOpenInspectDialog()
         end
 
     elseif msgType == MSG_BET_PENDING_REJECT then
         -- Bet creator rejected this pending bet (or removed it manually)
         local betId = arg1
+        local targetName = arg2
         local myPending = FuldStonks.pendingBets[playerFullName]
-        if myPending and myPending.betId == betId then
+        local isTargeted = false
+        if targetName then
+            local targetBase = GetPlayerBaseName(targetName)
+            local myBase = GetPlayerBaseName(playerFullName)
+            isTargeted = (targetName == playerFullName) or (targetBase == myBase)
+        end
+        if myPending and myPending.betId == betId and isTargeted then
             FuldStonks.pendingBets[playerFullName] = nil
             print(COLOR_YELLOW .. "FuldStonks" .. COLOR_RESET .. " Your pending bet was removed by the bet creator.")
+            RefreshOpenInspectDialog()
+        end
+
+    elseif msgType == MSG_BET_CONFIRMED then
+        -- Fast-path confirmed bet update so clients see participants/pot immediately.
+        local betId = arg1
+        local confirmedPlayer = arg2
+        local option = arg3
+        local amount = tonumber(arg4) or 0
+        local totalPot = tonumber(arg5)
+
+        local bet = FuldStonksDB.activeBets[betId]
+        if bet and bet.createdBy == sender and confirmedPlayer and option and amount > 0 then
+            bet.participants[confirmedPlayer] = {
+                option = option,
+                amount = amount,
+                confirmed = true,
+                timestamp = GetTime()
+            }
+
+            if totalPot then
+                bet.totalPot = totalPot
+            else
+                local recalculated = 0
+                for _, p in pairs(bet.participants) do
+                    recalculated = recalculated + (p.amount or 0)
+                end
+                bet.totalPot = recalculated
+            end
+
+            local myPending = FuldStonks.pendingBets[playerFullName]
+            if myPending and myPending.betId == betId then
+                local confirmedBase = GetPlayerBaseName(confirmedPlayer)
+                local myBase = GetPlayerBaseName(playerFullName)
+                if confirmedPlayer == playerFullName or confirmedBase == myBase then
+                    FuldStonks.pendingBets[playerFullName] = nil
+                end
+            end
+
+            if FuldStonks.frame and FuldStonks.frame:IsShown() then
+                FuldStonks.frame:UpdateBetList()
+            end
+            RefreshOpenInspectDialog()
         end
         
     else
@@ -2803,9 +2939,6 @@ function FuldStonks:ConfirmBetTrade(playerName, betId, option, amount)
         print(COLOR_RED .. "FuldStonks" .. COLOR_RESET .. " Error: Bet not found for confirmation!")
         return
     end
-    
-    -- Increment state version for this change
-    IncrementStateVersion()
 
     -- Prevent opposite-side confirmed votes for same player
     local existingParticipation = bet.participants[playerName]
@@ -2813,6 +2946,9 @@ function FuldStonks:ConfirmBetTrade(playerName, betId, option, amount)
         print(COLOR_RED .. "FuldStonks" .. COLOR_RESET .. " Rejected confirmation for " .. GetPlayerBaseName(playerName) .. ": already confirmed on " .. existingParticipation.option .. ".")
         return
     end
+
+    -- Increment state version for this change
+    IncrementStateVersion()
     
     -- Record bet placement (handle bet changes by subtracting old amount)
     local oldAmount = 0
@@ -2829,6 +2965,11 @@ function FuldStonks:ConfirmBetTrade(playerName, betId, option, amount)
     
     bet.totalPot = bet.totalPot - oldAmount + amount
     bet.stateVersion = FuldStonksDB.stateVersion  -- Update bet's state version
+
+    -- Clear pending entry for this player once confirmed
+    if self.pendingBets[playerName] and self.pendingBets[playerName].betId == betId then
+        self.pendingBets[playerName] = nil
+    end
     
     -- Whisper confirmation to the player
     local betTitle = bet.title
@@ -2838,7 +2979,11 @@ function FuldStonks:ConfirmBetTrade(playerName, betId, option, amount)
     print(COLOR_GREEN .. "FuldStonks" .. COLOR_RESET .. " Confirmed " .. GetPlayerBaseName(playerName) .. "'s bet: " .. amount .. "g on " .. COLOR_YELLOW .. option .. COLOR_RESET)
     DebugPrint("Confirmed bet: " .. betId .. " | " .. playerName .. " | " .. option .. " | " .. amount .. "g (v" .. FuldStonksDB.stateVersion .. ")")
     
-    -- State will be broadcast in next sync cycle
+    -- Send immediate lightweight participant update for fast UI/inspect refresh on peers.
+    self:BroadcastMessage(MSG_BET_CONFIRMED, betId, playerName, option, tostring(amount), tostring(bet.totalPot))
+
+    -- Broadcast immediately so all open UIs update pot/participant state right away.
+    self:BroadcastStateSync()
     
     -- Update UI if open
     if self.frame and self.frame:IsShown() then
